@@ -6,8 +6,9 @@ const ContratadasConfig = require('../utils/contratadasConfig');
 
 const MEDICOES_HEADERS = [
   'id_Medicao', 'data_Medicao', 'Contratada', 'CNPJ_Contratada', 'idContratante', 'Contratante',
-  'Servico_Contratado', 'n_Centro_Custo', 'n_Pedido', 'mes_Medicao', 'ano_Medicao',
-  'n_Medicao', 'Periodo', 'data_Inicio', 'vencimento_NF', 'Total', 'Usuario'
+  'Servico_Contratado', 'n_Centro_Custo', 'Numero_Card', 'n_Pedido', 'mes_Medicao',
+  'ano_Medicao', 'n_Medicao', 'Periodo', 'data_Inicio', 'vencimento_NF', 'Total',
+  'Observacoes', 'Usuario'
 ];
 
 const SERVICOS_HEADERS = [
@@ -96,7 +97,11 @@ class GoogleSheetsService {
 
     // Verificar cabecalhos em paralelo
     const ranges = [
-      { range: 'Medicoes!A1:P1', headers: MEDICOES_HEADERS },
+      { range: 'Medicoes!A1:H1', headers: MEDICOES_HEADERS.slice(0, 8) },
+      { range: 'Medicoes!I1:I1', headers: [MEDICOES_HEADERS[8]] },
+      { range: 'Medicoes!J1:Q1', headers: MEDICOES_HEADERS.slice(9, 17) },
+      { range: 'Medicoes!R1:R1', headers: [MEDICOES_HEADERS[17]] },
+      { range: 'Medicoes!S1:S1', headers: [MEDICOES_HEADERS[18]] },
       { range: 'MedicaoServicos!A1:G1', headers: SERVICOS_HEADERS },
       { range: 'Contratadas!A1:D1', headers: CONTRATADAS_HEADERS }
     ];
@@ -206,33 +211,47 @@ class GoogleSheetsService {
     return contratada;
   }
 
-  static async gerarProximoId(sheets) {
-  const spreadsheetId = this.getSpreadsheetId();
-  const ano = new Date().getFullYear();
-  const prefixo = `BM-${ano}-`;
+  static async gerarProximoId(sheets, linhasMedicoes = null) {
+    const spreadsheetId = this.getSpreadsheetId();
+    const ano = new Date().getFullYear();
+    const prefixo = `BM-${ano}-`;
 
-  const resposta = await sheets.spreadsheets.values.get({
-    spreadsheetId,
-    range: 'Medicoes!A2:A'
-  });
+    const linhas = linhasMedicoes || (await sheets.spreadsheets.values.get({
+      spreadsheetId,
+      range: 'Medicoes!A2:AZ'
+    })).data.values || [];
 
-  const numeros = (resposta.data.values || [])
-    .map(linha => linha[0])
-    .filter(id => id?.startsWith(prefixo))
-    .map(id => Number(id.replace(prefixo, '')))
-    .filter(numero => Number.isInteger(numero));
+    const numeros = linhas
+      .flat()
+      .filter(id => typeof id === 'string' && id.startsWith(prefixo))
+      .map(id => Number(id.slice(prefixo.length)))
+      .filter(numero => Number.isInteger(numero));
 
-  const proximoNumero = numeros.length ? Math.max(...numeros) + 1 : 1;
-
-  return `${prefixo}${String(proximoNumero).padStart(3, '0')}`;
-}
+    const proximoNumero = numeros.length ? Math.max(...numeros) + 1 : 1;
+    return `${prefixo}${String(proximoNumero).padStart(3, '0')}`;
+  }
   static async salvar(dados) {
     const sheets = await this.getClient();
     if (!sheets) return null;
     const spreadsheetId = this.getSpreadsheetId();
 
     await this.garantirCabecalhos(sheets);
-    const idMedicao = dados.idMedicao || await this.gerarProximoId(sheets);
+    const respostaMedicoes = await sheets.spreadsheets.values.get({
+      spreadsheetId,
+      range: 'Medicoes!A2:AZ'
+    });
+    const linhasMedicoes = respostaMedicoes.data.values || [];
+    const idMedicao = dados.idMedicao || await this.gerarProximoId(sheets, linhasMedicoes);
+    let ultimaLinhaComDados = -1;
+    for (let index = linhasMedicoes.length - 1; index >= 0; index--) {
+      if (linhasMedicoes[index].some(valor => (
+        valor !== '' && valor !== null && valor !== undefined
+      ))) {
+        ultimaLinhaComDados = index;
+        break;
+      }
+    }
+    const proximaLinha = Math.max(2, ultimaLinhaComDados + 3);
     const servicos = (dados.servicos || []).map(servico => ({
       ...servico,
       idMedicao,
@@ -256,10 +275,10 @@ class GoogleSheetsService {
     const medicaoData = [[
       idMedicao, dataFormatada,
       dados.contratada, dados.cnpj, dados.idContratante || 'N/A',
-      dados.contratante, dados.objeto,
-      dados.numeroProjeto, dados.nPedido || '', dados.mesMedicao || '',
-      dados.anoMedicao || '', dados.nMedicao, dados.periodo, dados.dataInicio,
-      dados.vencimentoNF, total, dados.usuario || ''
+      dados.contratante, dados.objeto, dados.numeroProjeto, dados.numeroCard || '',
+      dados.nPedido || '', dados.mesMedicao || '', dados.anoMedicao || '',
+      dados.nMedicao, dados.periodo, dados.dataInicio, dados.vencimentoNF, total,
+      dados.observacoes || '', dados.usuario || ''
     ]];
 
     // Preparar dados para Servicos
@@ -270,9 +289,9 @@ class GoogleSheetsService {
 
     // Executar ambas as operações em paralelo
     const operacoes = [
-      sheets.spreadsheets.values.append({
+      sheets.spreadsheets.values.update({
         spreadsheetId,
-        range: 'Medicoes!A:P',
+        range: `Medicoes!A${proximaLinha}:S${proximaLinha}`,
         valueInputOption: 'USER_ENTERED',
         requestBody: { values: medicaoData }
       })
@@ -302,7 +321,7 @@ class GoogleSheetsService {
     await this.garantirCabecalhos(sheets);
     const resposta = await sheets.spreadsheets.values.get({
       spreadsheetId,
-      range: 'Medicoes!A2:P'
+      range: 'Medicoes!A2:AZ'
     });
     return (resposta.data.values || []).map(linha => this.medicaoFromRow(linha));
   }
@@ -349,24 +368,60 @@ class GoogleSheetsService {
   }
 
   static medicaoFromRow(linha) {
+    const indiceId = linha.findIndex(valor => (
+      typeof valor === 'string' && /^BM-\d{4}-\d+$/.test(valor.trim())
+    ));
+    const inicio = indiceId >= 0 ? indiceId : 0;
+    const anoAtual = Number(linha[inicio + 11]);
+    const anoLegado = Number(linha[inicio + 10]);
+    const layoutLegado = anoLegado >= 1900 && anoLegado <= 2200
+      && !(anoAtual >= 1900 && anoAtual <= 2200);
+
+    if (layoutLegado) {
+      return {
+        idMedicao: linha[inicio] || '',
+        dataMedicao: linha[inicio + 1] || '',
+        contratada: linha[inicio + 2] || '',
+        cnpj: linha[inicio + 3] || '',
+        idContratante: linha[inicio + 4] || '',
+        contratante: linha[inicio + 5] || '',
+        objeto: linha[inicio + 6] || '',
+        numeroProjeto: linha[inicio + 7] || '',
+        numeroCard: linha[inicio + 17] || '',
+        nPedido: linha[inicio + 8] || '',
+        mesMedicao: linha[inicio + 9] || '',
+        anoMedicao: linha[inicio + 10] || '',
+        nMedicao: linha[inicio + 11] || '',
+        periodo: linha[inicio + 12] || '',
+        dataInicio: linha[inicio + 13] || '',
+        vencimentoNF: linha[inicio + 14] || '',
+        total: linha[inicio + 15] || '',
+        observacoes: linha[inicio + 18] || '',
+        usuario: linha[inicio + 16] || '',
+        servicos: []
+      };
+    }
+
     return {
-      idMedicao: linha[0] || '',
-      dataMedicao: linha[1] || '',
-      contratada: linha[2] || '',
-      cnpj: linha[3] || '',
-      idContratante: linha[4] || '',
-      contratante: linha[5] || '',
-      objeto: linha[6] || '',
-      numeroProjeto: linha[7] || '',
-      nPedido: linha[8] || '',
-      mesMedicao: linha[9] || '',
-      anoMedicao: linha[10] || '',
-      nMedicao: linha[11] || '',
-      periodo: linha[12] || '',
-      dataInicio: linha[13] || '',
-      vencimentoNF: linha[14] || '',
-      total: linha[15] || '',
-      usuario: linha[16] || '',
+      idMedicao: linha[inicio] || '',
+      dataMedicao: linha[inicio + 1] || '',
+      contratada: linha[inicio + 2] || '',
+      cnpj: linha[inicio + 3] || '',
+      idContratante: linha[inicio + 4] || '',
+      contratante: linha[inicio + 5] || '',
+      objeto: linha[inicio + 6] || '',
+      numeroProjeto: linha[inicio + 7] || '',
+      numeroCard: linha[inicio + 8] || '',
+      nPedido: linha[inicio + 9] || '',
+      mesMedicao: linha[inicio + 10] || '',
+      anoMedicao: linha[inicio + 11] || '',
+      nMedicao: linha[inicio + 12] || '',
+      periodo: linha[inicio + 13] || '',
+      dataInicio: linha[inicio + 14] || '',
+      vencimentoNF: linha[inicio + 15] || '',
+      total: linha[inicio + 16] || '',
+      observacoes: linha[inicio + 17] || '',
+      usuario: linha[inicio + 18] || '',
       servicos: []
     };
   }

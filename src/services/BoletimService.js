@@ -52,6 +52,7 @@ class BoletimService {
       idContratante: dados.idContratante || '', // Armazenar ID da contratante
       nomeObra: dados.nomeObra,
       numeroProjeto: dados.numeroProjeto,
+      numeroCard: dados.numeroCard || '',
       periodo: dados.periodo,
       responsavel: dados.responsavel || '',
       servicos: dados.servicos || [],

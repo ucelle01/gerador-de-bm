@@ -49,6 +49,8 @@ class BoletimController {
           idContratante: req.body.idContratante || 'N/A',
           objeto: boletim.nomeObra,
           numeroProjeto: boletim.numeroProjeto,
+          numeroCard: boletim.numeroCard,
+          observacoes: boletim.observacoes,
           nPedido: req.body.nPedido || '',
           mesMedicao: req.body.mesMedicao || '',
           anoMedicao: req.body.anoMedicao || '',

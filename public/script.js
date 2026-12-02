@@ -204,6 +204,7 @@ function coletarDados() {
     idContratante: idContratante, // Incluir ID da contratante
     objeto: document.getElementById('objeto').value.trim(),
     numeroProjeto: document.getElementById('numeroProjeto').value.trim(),
+    numeroCard: document.getElementById('numeroCard').value.trim(),
     periodo: document.getElementById('periodo').value.trim(),
     nPedido: document.getElementById('nPedido').value.trim(),
     dataInicio: document.getElementById('dataInicio').value.trim(),
@@ -212,6 +213,7 @@ function coletarDados() {
     mesMedicao: mesEl?.value?.trim() || '',
     anoMedicao: anoEl?.value?.trim() || '',
     nMedicao: document.getElementById('nMedicao').value.trim() || '',
+    observacoes: document.getElementById('observacoes').value.trim(),
     logoUrl,
     servicos
   };
@@ -503,8 +505,8 @@ async function carregarMedicao(idMedicao) {
 }
 
 function preencherFormulario(medicao) {
-  const campos = ['usuario', 'contratada', 'cnpj', 'contratante', 'objeto', 'numeroProjeto',
-    'nPedido', 'dataInicio', 'periodo', 'vencimentoNF'];
+  const campos = ['usuario', 'contratada', 'cnpj', 'contratante', 'objeto', 'numeroProjeto', 'numeroCard',
+    'nPedido', 'dataInicio', 'periodo', 'vencimentoNF', 'observacoes'];
   campos.forEach(campo => {
     const elemento = document.getElementById(campo);
     if (elemento) elemento.value = medicao[campo] || '';

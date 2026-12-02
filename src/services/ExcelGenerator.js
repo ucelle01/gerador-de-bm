@@ -124,6 +124,7 @@ class ExcelGenerator {
       const periodo = dados.periodo || 'N/A';
       const nMedicao = dados.nMedicao || 'N/A';
       const numeroProjeto = dados.numeroProjeto || 'N/A';
+      const numeroCard = dados.numeroCard?.toString().trim() || numeroProjeto;
       const nPedido = dados.nPedido || 'N/A';
       const dataInicio = this.formatarDataInicio(dados.dataInicio);
       const vencimentoNF = dados.vencimentoNF || 'N/A';
@@ -161,6 +162,28 @@ class ExcelGenerator {
       const servicos = dados.servicos || [];
       const startRow = 10;
 
+      const observacoes = dados.observacoes?.toString().trim();
+      if (observacoes) {
+        const celulaObservacoes = worksheet.getCell('J41');
+        const fonteBase = { ...celulaObservacoes.font, underline: false };
+        celulaObservacoes.font = fonteBase;
+        celulaObservacoes.value = {
+          richText: [
+            { text: 'Obs', font: { ...fonteBase, bold: true } },
+            { text: `: ${observacoes}`, font: { ...fonteBase, bold: false } }
+          ]
+        };
+        celulaObservacoes.alignment = {
+          ...celulaObservacoes.alignment,
+          horizontal: 'justify',
+          wrapText: true
+        };
+      }
+
+      for (let row = startRow; row < startRow + 26; row++) {
+        worksheet.getCell(`G${row}`).value = numeroCard;
+      }
+
       if (servicos.length === 0) {
         worksheet.getCell(`B${startRow}`).value = 'Nenhum serviço adicionado';
       } else {
@@ -171,7 +194,6 @@ class ExcelGenerator {
           servicosData.push(
             { cell: `C${currentRow}`, value: index + 1 },
             { cell: `D${currentRow}`, value: servico.descricao },
-            { cell: `G${currentRow}`, value: { formula: 'E7' } },
             { cell: `H${currentRow}`, value: servico.quantidade },
             { cell: `I${currentRow}`, value: servico.precoUnitario },
             { cell: `J${currentRow}`, value: { formula: `H${currentRow}*I${currentRow}` } },
